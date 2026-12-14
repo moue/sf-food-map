@@ -200,11 +200,10 @@ export function journal(icons, position, renderPlaces) {
     const draft = { ...meal };
     show(`<h2>${meal.id ? "Edit entry" : "Log food"}</h2>
  <form>
- <label>Food name<input required name="dish" maxlength="100" placeholder="What did you order?" value="${escape(meal.name || "")}"></label>
+ <label>Food name<span class="namerow"><input required name="dish" maxlength="100" placeholder="What did you order?" value="${escape(meal.name || "")}"><button type="button" id="dishRate" class="rate ${(meal.again ?? true) ? "yes" : "no"}"></button></span></label>
  <div id="suggestions"></div>
  <label>Restaurant<input name="restaurant" maxlength="100" required list="places" placeholder="Choose or type a restaurant" value="${escape(meal.restaurant || "")}"></label>
  <datalist id="places">${places.map((p) => `<option value="${escape(p.name)}">`).join("")}</datalist>
- <div class="choices">${["Would", "Wouldn’t"].map((word, i) => `<label class="${i ? "no" : "yes"}"><input name="again" required type="radio" value="${i}" ${meal.again === !i ? "checked" : ""}><i data-lucide="${i ? "x" : "check"}"></i>${word} order again</label>`).join("")}</div>
  <div class="uploads">${["food", "receipt"].map((type, i) => `<div><label><input type="file" id="${type}" accept="image/*"><i data-lucide="${i ? "receipt-text" : "camera"}"></i>${i ? "Scan receipt" : "Food photo"}</label><div class="preview"></div></div>`).join("")}</div>
  <small id="status" role="status"></small>
  <button class="primary wide" type="submit">Save entry</button>
@@ -216,7 +215,19 @@ export function journal(icons, position, renderPlaces) {
       suggestions = $("#suggestions");
     let pending = 0;
     const scanned = [];
-    const radios = f.querySelectorAll("[name=again]");
+    let dishAgain = meal.again ?? true;
+    const dishRate = f.querySelector("#dishRate");
+    function renderDishRate() {
+      dishRate.className = `rate ${dishAgain ? "yes" : "no"}`;
+      dishRate.title = dishAgain ? "Would order again" : "Wouldn’t order again";
+      dishRate.innerHTML = `<i data-lucide="${dishAgain ? "check" : "x"}"></i>`;
+      icons();
+    }
+    dishRate.onclick = () => {
+      dishAgain = !dishAgain;
+      renderDishRate();
+    };
+    renderDishRate();
     function renderScanned() {
       suggestions.replaceChildren();
       for (const [i, item] of scanned.entries()) {
@@ -250,7 +261,6 @@ export function journal(icons, position, renderPlaces) {
       }
       icons();
       f.dish.required = scanned.length === 0;
-      radios.forEach((r) => (r.required = scanned.length === 0));
     }
     for (const type of ["food", "receipt"]) {
       const input = f.querySelector("#" + type),
@@ -338,10 +348,6 @@ export function journal(icons, position, renderPlaces) {
         status.textContent = "Add a restaurant.";
         return;
       }
-      if (name && f.again.value === "") {
-        status.textContent = "Pick whether you would order it again.";
-        return;
-      }
       const base = {
         ...draft,
         restaurant,
@@ -355,7 +361,7 @@ export function journal(icons, position, renderPlaces) {
           ...base,
           id: draft.id || crypto.randomUUID(),
           name,
-          again: f.again.value === "0",
+          again: dishAgain,
         });
       for (const it of scanned) {
         const dish = it.name.trim();

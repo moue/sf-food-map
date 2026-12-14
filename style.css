@@ -268,14 +268,12 @@ input:not([type]) {
   border-radius: 13px;
   padding: 12px;
 }
-.choices,
 .uploads {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
   margin: 20px 0;
 }
-.choices label,
 .uploads label {
   position: relative;
   display: flex;
@@ -290,7 +288,6 @@ input:not([type]) {
   cursor: pointer;
   padding: 6px;
 }
-.choices input,
 .uploads input {
   position: absolute;
   opacity: 0;
@@ -307,11 +304,6 @@ label:has(input:focus-visible) {
 .no {
   color: #c83c34;
   --tone: #c83c34;
-}
-.choices label:has(:checked) {
-  background: var(--tone);
-  border-color: var(--tone);
-  color: white;
 }
 .uploads label {
   border: 2px dashed #dbc6aa;
@@ -363,7 +355,19 @@ label:has(input:focus-visible) {
   padding: 9px 11px;
   font-size: 14px;
 }
-.scanrow button {
+.namerow {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 5px;
+}
+.namerow input {
+  flex: 1;
+  min-width: 0;
+  margin-top: 0;
+}
+.scanrow button,
+.namerow button {
   flex: none;
   width: 40px;
   min-height: 40px;
