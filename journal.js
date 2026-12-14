@@ -44,9 +44,10 @@ async function readReceipt(url) {
         s
           .replace(/^\s*\d+\s*[xX]?\s+/, "")
           .replace(/\s*[$]?\d+[.,]\d{2}.*$/, "")
+          .replace(/^[^a-z0-9(]+/i, "")
           .trim(),
       )
-      .filter((s) => /[a-z]/i.test(s));
+      .filter((s) => s.replace(/[^a-z]/gi, "").length >= 2);
   } finally {
     await worker.terminate();
   }
@@ -214,6 +215,43 @@ export function journal(icons, position, renderPlaces) {
       save = f.querySelector("[type=submit]"),
       suggestions = $("#suggestions");
     let pending = 0;
+    const scanned = [];
+    const radios = f.querySelectorAll("[name=again]");
+    function renderScanned() {
+      suggestions.replaceChildren();
+      for (const [i, item] of scanned.entries()) {
+        const row = document.createElement("div");
+        row.className = "scanrow";
+        const name = document.createElement("input");
+        name.value = item.name;
+        name.maxLength = 100;
+        name.setAttribute("aria-label", "Dish name");
+        name.oninput = () => (item.name = name.value);
+        const rate = document.createElement("button");
+        rate.type = "button";
+        rate.className = `rate ${item.again ? "yes" : "no"}`;
+        rate.title = item.again ? "Would order again" : "Wouldn’t order again";
+        rate.innerHTML = `<i data-lucide="${item.again ? "check" : "x"}"></i>`;
+        rate.onclick = () => {
+          item.again = !item.again;
+          renderScanned();
+        };
+        const del = document.createElement("button");
+        del.type = "button";
+        del.className = "delrow";
+        del.title = "Remove this dish";
+        del.innerHTML = '<i data-lucide="trash-2"></i>';
+        del.onclick = () => {
+          scanned.splice(i, 1);
+          renderScanned();
+        };
+        row.append(name, rate, del);
+        suggestions.append(row);
+      }
+      icons();
+      f.dish.required = scanned.length === 0;
+      radios.forEach((r) => (r.required = scanned.length === 0));
+    }
     for (const type of ["food", "receipt"]) {
       const input = f.querySelector("#" + type),
         preview = input.parentNode.nextElementSibling;
@@ -229,7 +267,8 @@ export function journal(icons, position, renderPlaces) {
             input.value = "";
             render();
             if (type === "receipt") {
-              suggestions.replaceChildren();
+              scanned.length = 0;
+              renderScanned();
               status.textContent = "";
             }
           };
@@ -247,21 +286,16 @@ export function journal(icons, position, renderPlaces) {
           draft[type] = url;
           render();
           if (type === "receipt") {
-            suggestions.replaceChildren();
+            scanned.length = 0;
+            renderScanned();
             status.textContent = "Reading receipt on this device…";
             const items = await readReceipt(url);
             if (draft.receipt !== url) return;
+            scanned.push(...items.map((name) => ({ name, again: true })));
+            renderScanned();
             status.textContent = items.length
-              ? "Check the scanned dish name before saving."
+              ? "Edit each dish, tap the icon to change its rating, or remove it."
               : "No dishes detected. Enter the food name above.";
-            if (!f.dish.value && items.length) f.dish.value = items[0];
-            for (const item of items) {
-              const chip = document.createElement("button");
-              chip.type = "button";
-              chip.textContent = item;
-              chip.onclick = () => (f.dish.value = item);
-              suggestions.append(chip);
-            }
           }
         } catch {
           status.textContent =
@@ -300,23 +334,49 @@ export function journal(icons, position, renderPlaces) {
       if (pending) return;
       const name = f.dish.value.trim(),
         restaurant = f.restaurant.value.trim();
-      if (!name || !restaurant) {
-        status.textContent = "Add both a dish and a restaurant.";
+      if (!restaurant) {
+        status.textContent = "Add a restaurant.";
         return;
       }
-      const item = {
+      if (name && f.again.value === "") {
+        status.textContent = "Pick whether you would order it again.";
+        return;
+      }
+      const base = {
         ...draft,
-        id: draft.id || crypto.randomUUID(),
-        name,
         restaurant,
         position: places.find((p) => p.name === restaurant)?.door ||
           draft.position || [...position],
-        again: f.again.value === "0",
       };
+      delete base.id;
+      const rows = [];
+      if (name)
+        rows.push({
+          ...base,
+          id: draft.id || crypto.randomUUID(),
+          name,
+          again: f.again.value === "0",
+        });
+      for (const it of scanned) {
+        const dish = it.name.trim();
+        if (dish && dish !== name)
+          rows.push({
+            ...base,
+            id: crypto.randomUUID(),
+            name: dish,
+            again: it.again,
+          });
+      }
+      if (!rows.length) {
+        status.textContent = "Add at least one dish.";
+        return;
+      }
       await write(
         meal.id
-          ? entries.map((m) => (m.id === meal.id ? item : m))
-          : [item, ...entries],
+          ? entries
+              .map((m) => (m.id === meal.id ? rows[0] : m))
+              .concat(rows.slice(1))
+          : [...rows, ...entries],
       );
     };
   }

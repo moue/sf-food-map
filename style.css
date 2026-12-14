@@ -350,10 +350,38 @@ label:has(input:focus-visible) {
   margin-top: 18px;
   color: #b5382c;
 }
-#suggestions button {
-  display: inline-block;
-  background: #f9e6c6;
-  margin: 3px;
+.scanrow {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 8px;
+}
+.scanrow input {
+  flex: 1;
+  min-width: 0;
+  margin-top: 0;
+  padding: 9px 11px;
+  font-size: 14px;
+}
+.scanrow button {
+  flex: none;
+  width: 40px;
+  min-height: 40px;
+  padding: 0;
+  border-radius: 11px;
+  background: none;
+  box-shadow: none;
+  border: 2px solid currentColor;
+}
+.scanrow .rate.yes {
+  color: #18804e;
+}
+.scanrow .rate.no {
+  color: #c83c34;
+}
+.scanrow .delrow {
+  color: #a3937e;
+  border-color: #eadfcf;
 }
 @media (max-width: 950px), (max-height: 700px) {
   header {
