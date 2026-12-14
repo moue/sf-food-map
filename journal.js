@@ -57,8 +57,32 @@ export function journal(icons, position, renderPlaces) {
     section = $("section");
   let entries = [],
     places = [];
-  const ready = get("meals")
-    .then((rows) => refresh(rows || []))
+  const ready = Promise.all([
+    get("meals"),
+    get("seeded"),
+    fetch("/seed.json")
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null),
+  ])
+    .then(async ([rows, seeded, seed]) => {
+      const stored = rows || [];
+      let meals = stored.map(({ receipt, ...m }) => m);
+      let changed = stored.some((m) => m.receipt);
+      if (seed && seed.version !== seeded) {
+        for (const item of seed.items) {
+          if (
+            !meals.some(
+              (m) => m.name === item.name && m.restaurant === item.restaurant,
+            )
+          )
+            meals.push({ ...item, id: crypto.randomUUID() });
+        }
+        await set("seeded", seed.version);
+        changed = true;
+      }
+      if (changed) await set("meals", meals);
+      refresh(meals);
+    })
     .catch(() => {
       entries = null;
       $("#count").textContent = "!";
@@ -133,16 +157,15 @@ export function journal(icons, position, renderPlaces) {
           name,
           again,
           food: food || null,
-          receipt,
           photo,
           position: point,
         };
       });
       if (
-        entries.some((m) =>
-          receipt
-            ? m.receipt === receipt
-            : m.menuPhoto === menuPhoto && m.restaurant === restaurant,
+        entries.some(
+          (m) =>
+            m.restaurant === restaurant &&
+            items.some((it) => it.name === m.name),
         )
       ) {
         status.textContent = "This visit is already in your log.";
@@ -355,6 +378,7 @@ export function journal(icons, position, renderPlaces) {
           draft.position || [...position],
       };
       delete base.id;
+      delete base.receipt;
       const rows = [];
       if (name)
         rows.push({
