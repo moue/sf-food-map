@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Bite Bay · San Francisco</title>
+  </head>
+  <body>
+    <main id="world" aria-label="San Francisco island">
+      <div id="map">
+        <img
+          class="island"
+          src="/island.webp"
+          alt="Illustrated island of San Francisco"
+        />
+      </div>
+    </main>
+    <header>
+      <div class="brand panel">
+        <svg
+          viewBox="0 0 60 56"
+          width="56"
+          fill="none"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <circle cx="30" cy="28" r="26" fill="#ffdf9a" />
+          <path
+            d="M5 35h50M16 42V12m28 30V12M3 29q9-3 13-15 14 23 28 0 4 12 13 15"
+            stroke="#e54c32"
+            stroke-width="3.6"
+          />
+          <path
+            d="M10 27v8m12-13v13m8-10v10m8-13v13m12-8v8"
+            stroke="#e54c32"
+            stroke-width="1.8"
+          />
+          <path
+            d="M5 41q6-4 12 0t12 0 12 0 13 0M13 48q5-3 11 0t11 0 11 0"
+            stroke="#2399ae"
+            stroke-width="4"
+          />
+        </svg>
+        <div>Bite Bay<small>San Francisco</small></div>
+      </div>
+      <nav>
+        <button id="log">
+          <i data-lucide="book-open"></i>Food log<span id="count">0</span>
+        </button>
+        <button class="primary" id="add">
+          <i data-lucide="plus"></i>Log food
+        </button>
+      </nav>
+    </header>
+    <div id="tools">
+      <button id="center" title="Reset map" aria-label="Reset map">
+        <i data-lucide="locate-fixed"></i>
+      </button>
+      <div class="panel">
+        <button id="plus" aria-label="Zoom in">
+          <i data-lucide="plus"></i></button
+        ><button id="minus" aria-label="Zoom out">
+          <i data-lucide="minus"></i>
+        </button>
+      </div>
+    </div>
+    <dialog>
+      <button id="close" aria-label="Close"><i data-lucide="x"></i></button>
+      <section></section>
+    </dialog>
+    <script type="module" src="/main.js"></script>
+  </body>
+</html>
