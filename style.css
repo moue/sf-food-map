@@ -310,7 +310,7 @@ label:has(input:focus-visible) {
 }
 .preview button,
 #delete,
-#suggestions button {
+#another {
   background: none;
   box-shadow: none;
   font-size: 13px;
@@ -355,19 +355,15 @@ label:has(input:focus-visible) {
   padding: 9px 11px;
   font-size: 14px;
 }
-.namerow {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  margin-top: 5px;
+#another {
+  margin: 10px 0;
+  min-height: 36px;
 }
-.namerow input {
-  flex: 1;
-  min-width: 0;
-  margin-top: 0;
+.scanrow .preview:not(.expanded) img {
+  width: 52px;
+  height: 48px;
 }
-.scanrow button,
-.namerow button {
+.scanrow > button {
   flex: none;
   width: 40px;
   min-height: 40px;

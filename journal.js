@@ -96,7 +96,9 @@ export function journal(icons, position, renderPlaces) {
       if (!p) {
         p = { name: m.restaurant, door: m.position || [...position] };
         if (m.restaurant === "Yank Sing · Stevenson")
-          Object.assign(p, stevenson);
+          Object.assign(p, stevenson, {
+            address: m.address ?? stevenson.address,
+          });
         places.push(p);
       }
       p.address ||= m.address;
@@ -220,14 +222,18 @@ export function journal(icons, position, renderPlaces) {
     }
   }
   function form(meal = {}) {
-    const draft = { ...meal };
     show(`<h2>${meal.id ? "Edit entry" : "Log food"}</h2>
  <form>
- <label>Food name<span class="namerow"><input required name="dish" maxlength="100" placeholder="What did you order?" value="${escape(meal.name || "")}"><button type="button" id="dishRate" class="rate ${(meal.again ?? true) ? "yes" : "no"}"></button></span></label>
- <div id="suggestions"></div>
  <label>Restaurant<input name="restaurant" maxlength="100" required list="places" placeholder="Choose or type a restaurant" value="${escape(meal.restaurant || "")}"></label>
  <datalist id="places">${places.map((p) => `<option value="${escape(p.name)}">`).join("")}</datalist>
- <div class="uploads">${["food", "receipt"].map((type, i) => `<div><label><input type="file" id="${type}" accept="image/*"><i data-lucide="${i ? "receipt-text" : "camera"}"></i>${i ? "Scan receipt" : "Food photo"}</label><div class="preview"></div></div>`).join("")}</div>
+ <label>Address (optional)<input name="address" placeholder="Street address"></label>
+ <div class="uploads">
+ <label><input type="file" id="food" multiple accept="image/*"><i data-lucide="camera"></i>Add photos</label>
+ <div><label><input type="file" id="receipt" accept="image/*"><i data-lucide="receipt-text"></i>Scan receipt</label><div class="preview"></div></div>
+ </div>
+ <small>One photo per dish. Tap the check to change your rating.</small>
+ <div id="dishes"></div>
+ <button type="button" id="another"><i data-lucide="plus"></i>Add another dish</button>
  <small id="status" role="status"></small>
  <button class="primary wide" type="submit">Save entry</button>
  ${meal.id ? '<button type="button" id="delete"><i data-lucide="trash-2"></i>Delete entry</button>' : ""}
@@ -235,31 +241,52 @@ export function journal(icons, position, renderPlaces) {
     const f = $("form"),
       status = $("#status"),
       save = f.querySelector("[type=submit]"),
-      suggestions = $("#suggestions");
-    let pending = 0;
-    const scanned = [];
-    let dishAgain = meal.again ?? true;
-    const dishRate = f.querySelector("#dishRate");
-    function renderDishRate() {
-      dishRate.className = `rate ${dishAgain ? "yes" : "no"}`;
-      dishRate.title = dishAgain ? "Would order again" : "Wouldn’t order again";
-      dishRate.innerHTML = `<i data-lucide="${dishAgain ? "check" : "x"}"></i>`;
-      icons();
-    }
-    dishRate.onclick = () => {
-      dishAgain = !dishAgain;
-      renderDishRate();
+      dishes = $("#dishes");
+    const place = () =>
+      places.find((p) => p.name === f.restaurant.value.trim());
+    let suggested = "";
+    f.restaurant.oninput = () => {
+      const address = place()?.address || "";
+      if (!f.address.value || f.address.value === suggested)
+        f.address.value = address;
+      suggested = address;
     };
-    renderDishRate();
-    function renderScanned() {
-      suggestions.replaceChildren();
-      for (const [i, item] of scanned.entries()) {
+    f.restaurant.oninput();
+    let pending = 0;
+    const items = [];
+    function addDish({ name = "", again = true, food = null } = {}) {
+      const item = { name, again, food };
+      items.push(item);
+      return item;
+    }
+    addDish(meal);
+    function preview(box, url, type, remove) {
+      box.innerHTML = `<button type="button" class="view"><img src="${url}" alt="View ${type}"></button><button type="button" class="remove">Remove</button>`;
+      box.querySelector(".view").onclick = () =>
+        box.classList.toggle("expanded");
+      box.querySelector(".remove").onclick = remove;
+    }
+    function renderDishes() {
+      dishes.replaceChildren();
+      for (const [i, item] of items.entries()) {
         const row = document.createElement("div");
         row.className = "scanrow";
+        if (item.food) {
+          const box = document.createElement("div");
+          box.className = "preview";
+          preview(box, item.food, "food photo", () => {
+            item.food = null;
+            renderDishes();
+          });
+          row.append(box);
+        }
         const name = document.createElement("input");
+        name.name = "dish";
         name.value = item.name;
+        name.required = true;
         name.maxLength = 100;
-        name.setAttribute("aria-label", "Dish name");
+        name.placeholder = "Food name";
+        name.setAttribute("aria-label", `Food name ${i + 1}`);
         name.oninput = () => (item.name = name.value);
         const rate = document.createElement("button");
         rate.type = "button";
@@ -268,73 +295,92 @@ export function journal(icons, position, renderPlaces) {
         rate.innerHTML = `<i data-lucide="${item.again ? "check" : "x"}"></i>`;
         rate.onclick = () => {
           item.again = !item.again;
-          renderScanned();
+          renderDishes();
         };
-        const del = document.createElement("button");
-        del.type = "button";
-        del.className = "delrow";
-        del.title = "Remove this dish";
-        del.innerHTML = '<i data-lucide="trash-2"></i>';
-        del.onclick = () => {
-          scanned.splice(i, 1);
-          renderScanned();
-        };
-        row.append(name, rate, del);
-        suggestions.append(row);
-      }
-      icons();
-      f.dish.required = scanned.length === 0;
-    }
-    for (const type of ["food", "receipt"]) {
-      const input = f.querySelector("#" + type),
-        preview = input.parentNode.nextElementSibling;
-      function render() {
-        preview.innerHTML = draft[type]
-          ? `<button type="button" class="view"><img src="${draft[type]}" alt="View ${type}"></button><button type="button" class="remove">Remove</button>`
-          : "";
-        if (draft[type]) {
-          preview.querySelector(".view").onclick = () =>
-            preview.classList.toggle("expanded");
-          preview.querySelector(".remove").onclick = () => {
-            delete draft[type];
-            input.value = "";
-            render();
-            if (type === "receipt") {
-              scanned.length = 0;
-              renderScanned();
-              status.textContent = "";
-            }
+        row.append(name, rate);
+        if (items.length > 1 && !(meal.id && i === 0)) {
+          const del = document.createElement("button");
+          del.type = "button";
+          del.className = "delrow";
+          del.title = "Remove this dish";
+          del.innerHTML = '<i data-lucide="trash-2"></i>';
+          del.onclick = () => {
+            items.splice(i, 1);
+            renderDishes();
           };
+          row.append(del);
         }
+        dishes.append(row);
       }
-      render();
+      save.textContent =
+        items.length > 1 ? `Save ${items.length} entries` : "Save entry";
+      icons();
+    }
+    renderDishes();
+    $("#another").onclick = () => {
+      addDish();
+      renderDishes();
+      dishes.lastElementChild.querySelector("input").focus();
+    };
+    function clearScan() {
+      for (const [i, item] of [...items.entries()].reverse()) {
+        if (!item.scanned) continue;
+        if (item.food || (meal.id && !i)) {
+          item.name = "";
+          delete item.scanned;
+        } else items.splice(i, 1);
+      }
+      if (!items.length) addDish();
+      renderDishes();
+    }
+    async function scan(url) {
+      const box = f.querySelector(".uploads .preview");
+      clearScan();
+      box.classList.remove("expanded");
+      preview(box, url, "receipt", () => {
+        box.replaceChildren();
+        box.classList.remove("expanded");
+        clearScan();
+        status.textContent = "";
+      });
+      status.textContent = "Reading receipt on this device…";
+      const names = await readReceipt(url);
+      if (!box.childElementCount) return;
+      for (const name of names) {
+        const item = items.find((it) => !it.name.trim()) || addDish();
+        item.name = name;
+        item.scanned = true;
+      }
+      renderDishes();
+      status.textContent = names.length
+        ? "Edit each dish, tap the icon to change its rating, or remove it."
+        : "No dishes detected. Enter the food name above.";
+    }
+    for (const input of f.querySelectorAll("[type=file]")) {
       input.onchange = async () => {
-        const file = input.files[0];
-        if (!file) return;
+        const files = [...input.files];
+        input.value = "";
+        if (!files.length) return;
+        const receipt = input.id === "receipt";
         pending++;
-        save.disabled = true;
-        input.disabled = true;
+        save.disabled = input.disabled = true;
+        status.textContent = "";
         try {
-          const url = await photo(file, type === "receipt");
-          draft[type] = url;
-          render();
-          if (type === "receipt") {
-            scanned.length = 0;
-            renderScanned();
-            status.textContent = "Reading receipt on this device…";
-            const items = await readReceipt(url);
-            if (draft.receipt !== url) return;
-            scanned.push(...items.map((name) => ({ name, again: true })));
-            renderScanned();
-            status.textContent = items.length
-              ? "Edit each dish, tap the icon to change its rating, or remove it."
-              : "No dishes detected. Enter the food name above.";
+          for (const file of files) {
+            try {
+              const url = await photo(file, receipt);
+              if (receipt) await scan(url);
+              else {
+                const item = items.find((it) => !it.food) || addDish();
+                item.food = url;
+                renderDishes();
+              }
+            } catch {
+              status.textContent = receipt
+                ? "Could not scan. Enter the dish manually."
+                : "Could not open an image. Try JPEG or PNG.";
+            }
           }
-        } catch {
-          status.textContent =
-            type === "receipt" && draft.receipt
-              ? "Could not scan. Enter the dish manually."
-              : "Could not open this image. Try JPEG or PNG.";
         } finally {
           input.disabled = false;
           save.disabled = --pending > 0;
@@ -365,49 +411,28 @@ export function journal(icons, position, renderPlaces) {
         return;
       }
       if (pending) return;
-      const name = f.dish.value.trim(),
-        restaurant = f.restaurant.value.trim();
-      if (!restaurant) {
-        status.textContent = "Add a restaurant.";
+      const restaurant = f.restaurant.value.trim(),
+        address = f.address.value.trim();
+      if (!restaurant || items.some((item) => !item.name.trim())) {
+        status.textContent = "Add a restaurant and a name for each dish.";
         return;
       }
-      const base = {
-        ...draft,
+      const point = place()?.door || meal.position || [...position];
+      const rows = items.map((item, i) => ({
+        ...(i === 0 ? meal : {}),
+        id: (i === 0 && meal.id) || crypto.randomUUID(),
         restaurant,
-        position: places.find((p) => p.name === restaurant)?.door ||
-          draft.position || [...position],
-      };
-      delete base.id;
-      delete base.receipt;
-      const rows = [];
-      if (name)
-        rows.push({
-          ...base,
-          id: draft.id || crypto.randomUUID(),
-          name,
-          again: dishAgain,
-        });
-      for (const it of scanned) {
-        const dish = it.name.trim();
-        if (dish && dish !== name)
-          rows.push({
-            ...base,
-            id: crypto.randomUUID(),
-            name: dish,
-            again: it.again,
-          });
-      }
-      if (!rows.length) {
-        status.textContent = "Add at least one dish.";
-        return;
-      }
-      await write(
-        meal.id
-          ? entries
-              .map((m) => (m.id === meal.id ? rows[0] : m))
-              .concat(rows.slice(1))
-          : [...rows, ...entries],
-      );
+        address,
+        position: point,
+        name: item.name.trim(),
+        again: item.again,
+        food: item.food,
+      }));
+      const next = entries.map((m) => {
+        if (m.id === meal.id) return rows[0];
+        return m.restaurant === restaurant ? { ...m, address } : m;
+      });
+      await write(meal.id ? next.concat(rows.slice(1)) : [...rows, ...next]);
     };
   }
   return (p) => log(p.name);
